@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 110" fill="none">
+ <defs>
+  <linearGradient id="wood" x1=".6" y1=".05" x2=".31" y2=".97">
+   <stop stop-color="#ffb23c"/><stop offset=".52" stop-color="#ffd473"/><stop offset=".75" stop-color="#ffad36"/><stop offset="1" stop-color="#ff9430"/>
+  </linearGradient>
+  <linearGradient id="pencil" x1=".08" x2=".95">
+   <stop stop-color="#ff8628"/><stop offset=".36" stop-color="#ffb145"/><stop offset=".66" stop-color="#ffe391"/><stop offset="1" stop-color="#ff9b22"/>
+  </linearGradient>
+  <radialGradient id="s"><stop stop-color="#d97525" stop-opacity=".36"/><stop offset="1" stop-color="#f4a345" stop-opacity="0"/></radialGradient>
+ </defs>
+ <ellipse cx="60" cy="99" rx="40" ry="7" fill="url(#s)"/>
+ <g transform="rotate(-12 50 50)" stroke-linejoin="round">
+  <path d="M23 15 99 88H23Z M40 51 40 72 63 72Z" stroke="#e97120" stroke-width="7.8" fill="#ff8b24" fill-rule="evenodd"/>
+  <path d="M23 11 99 84H23Z M40 47 40 68 63 68Z" stroke="url(#wood)" stroke-width="7.2" fill="url(#wood)" fill-rule="evenodd"/>
+  <path d="M24 11 98 82M40 68H62" stroke="#ffe4a0" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M20 26H28M20 34H25M20 42H28M20 50H25M20 58H28M20 66H25M20 74H28M35 86V81M44 86V79M53 86V81M62 86V79M71 86V81M80 86V79" stroke="#b65b22" stroke-width="1.8" stroke-linecap="round"/>
+ </g>
+ <g transform="rotate(29 70 43)">
+  <rect x="64" y="8" width="14" height="74" rx="2" fill="url(#pencil)"/>
+  <path d="M64 16V10Q64 5 69 5H73Q78 5 78 10V16" fill="#ff7b62"/>
+  <path d="M64 79L71 94L78 79Q71 76 64 79" fill="#ffe0a9"/>
+  <path d="M68 88L71 95L74 88Z" fill="#563559"/>
+  <rect x="63" y="15" width="16" height="7" rx="1.5" fill="#8c80cb"/>
+  <path d="M65 17H73" stroke="#d6ccff" stroke-width="2" stroke-linecap="round"/>
+ </g>
+ <path d="M40 16q6 0 7-8 0 8 7 8-7 0-7 7-1-7-7-7Zm51 22q4 0 5-5 0 5 5 5-5 1-5 5-1-4-5-5Z" fill="#fab13a"/>
+ <circle cx="12" cy="76" r="3" fill="#ffae3c"/>
+</svg>
