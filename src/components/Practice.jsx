@@ -106,7 +106,15 @@ export function Question({ turn, saved, save, update, answer, notify, printSet, 
             </div>
             <h3>{q.text}</h3>
             {q.type === 'MCQ' ? (
-              <div className="answers" aria-label="Answer choices">
+              <div
+                className={
+                  'answers ' +
+                  (q.subject === 'Biology' || q.options.some((o) => String(o).length > 38)
+                    ? 'stack'
+                    : '')
+                }
+                aria-label="Answer choices"
+              >
                 {q.options.map((value, i) => {
                   const marked = answered
                     ? String(q.response) === String(value) && q.response !== null
@@ -168,7 +176,13 @@ export function Question({ turn, saved, save, update, answer, notify, printSet, 
               <div className={`feedback ${q.result}`} role="status">
                 <ScoreIcon size={18} />
                 <strong>
-                  {{ correct: 'Correct!', wrong: 'Incorrect', revealed: 'Answer revealed' }[q.result]}
+                  {
+                    {
+                      correct: 'Correct!',
+                      wrong: 'Incorrect',
+                      revealed: turn.mock ? 'Skipped' : 'Answer revealed',
+                    }[q.result]
+                  }
                 </strong>
                 <span>
                   {q.result === 'correct' ? '' : `Answer: `}
@@ -268,15 +282,34 @@ function Summary({ turn, go, retry, more }) {
     <div className="summary">
       <div className="sum-heading">
         <div className="score">
-          {correct}/{questions.length}
+          {turn.mock ? turn.mock.score + '/' + questions.length * 4 : correct + '/' + questions.length}
         </div>
         <div>
-          <h3>{correct === questions.length ? 'Perfect score!' : 'Practice complete'}</h3>
+          <h3>
+            {turn.mock
+              ? 'Mock test score'
+              : correct === questions.length
+                ? 'Perfect score!'
+                : 'Practice complete'}
+          </h3>
           <p>
-            {correct} correct · {missed.length - revealed} incorrect · {revealed} revealed
+            {correct} correct · {missed.length - revealed} incorrect · {revealed}{' '}
+            {turn.mock ? 'skipped' : 'revealed'}
           </p>
         </div>
       </div>
+      {turn.mock && (
+        <div className="breakdown">
+          {[...new Set(questions.map((q) => q.subject))].map((s) => {
+            const subset = questions.filter((q) => q.subject === s)
+            return (
+              <span key={s} className={'pill ' + s}>
+                {s} · {subset.filter((q) => q.result === 'correct').length}/{subset.length} correct
+              </span>
+            )
+          })}
+        </div>
+      )}
       {questions.map((q, i) => {
         const Icon = icons[q.result]
         return (

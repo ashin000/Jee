@@ -10,3 +10,9 @@ coverage/
 playwright-report/
 test-results/
 release/
+dist-offline/
+.dev.vars
+.dev.vars.*
+.firebase/
+.wrangler/
+*serviceAccount*.json

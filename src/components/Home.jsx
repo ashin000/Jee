@@ -2,6 +2,7 @@ import mark from '../assets/mark.svg?inline'
 import tutor from '../assets/tutor.svg?inline'
 import Physics from '../assets/physics.svg?inline'
 import Chemistry from '../assets/chemistry.svg?inline'
+import Biology from '../assets/biology.svg?inline'
 import Mathematics from '../assets/mathematics.svg?inline'
 import { useState, useRef, useEffect } from 'react'
 import {
@@ -31,8 +32,12 @@ import {
   ChevronRight,
   CircleHelp,
   Plus,
+  Timer,
+  CalendarDays,
+  Square,
+  UserRound,
 } from 'lucide-react'
-import { levels, subjects, topics } from '../engine/index.js'
+import { levels, subjectsFor, topics, exams } from '../engine/index.js'
 import { dayKey } from '../session.js'
 
 export function MenuSelect({
@@ -109,9 +114,21 @@ export function MenuSelect({
   )
 }
 
-export function Sidebar({ data, open, close, newChat, selectChat, removeChat, daily }) {
+export function Sidebar({
+  data,
+  open,
+  close,
+  newChat,
+  selectChat,
+  removeChat,
+  daily,
+  signedIn,
+  status,
+}) {
   const { name } = data.settings
-  const challenge = data.chats.find((c) => c.daily === dayKey())?.turns[0]
+  const challenge = data.chats.find(
+    (c) => c.daily === dayKey() && c.turns[0].config.exam === data.filters.exam,
+  )?.turns[0]
   const done = challenge?.questions.filter((q) => q.result).length || 0
   return (
     <aside className="sidebar" aria-label="Study navigation">
@@ -131,6 +148,8 @@ export function Sidebar({ data, open, close, newChat, selectChat, removeChat, da
         {[
           [Search, 'Search chats', 'search'],
           [BookOpen, 'Topic library', 'topics'],
+          [Timer, 'Mock test', 'mock'],
+          [CalendarDays, 'Revision plan', 'plan'],
           [Bookmark, 'Bookmarks', 'bookmarks'],
           [ChartColumn, 'My progress', 'progress'],
         ].map(([Icon, text, key]) => (
@@ -186,11 +205,17 @@ export function Sidebar({ data, open, close, newChat, selectChat, removeChat, da
           </span>
           <ChevronRight size={16} />
         </button>
+        {__CLOUD_ENABLED__ && (
+          <button className="sync-link" onClick={() => open('account')}>
+            <UserRound size={15} />
+            {signedIn ? 'Account · ' + status : 'Sign in to sync'}
+          </button>
+        )}
         <button className="profile" onClick={() => open('settings')} aria-label="Profile and settings">
           <span className="avatar">{name[0].toUpperCase()}</span>
           <span>
             <strong>{name}</strong>
-            <small>JEE aspirant</small>
+            <small>{data.filters.exam} aspirant</small>
           </span>
           <Settings size={18} />
         </button>
@@ -210,14 +235,24 @@ export function Header({ toggle, collapsed, settings, changeTheme, summary, open
       >
         <Menu size={21} />
       </button>
-      <MenuSelect
-        label="Practice mode"
-        className="exam"
-        value={config.exam}
-        options={['JEE Main', 'JEE Advanced']}
-        description={['Standard practice', 'More involved calculations']}
-        onSelect={(exam) => change({ exam })}
-      />
+      <div className="exam-tabs" role="group" aria-label="Practice mode">
+        {exams.map((exam) => (
+          <button
+            key={exam}
+            aria-label={exam}
+            aria-pressed={config.exam === exam}
+            onClick={() => change({ exam })}
+          >
+            {exam === 'JEE Advanced' ? (
+              <>
+                <span>JEE </span>Advanced
+              </>
+            ) : (
+              exam
+            )}
+          </button>
+        ))}
+      </div>
       <div className="top-actions">
         <button
           className="goal"
@@ -260,6 +295,9 @@ export function Composer({
   busy,
   model,
   toggleModel,
+  language,
+  languageChange,
+  stop,
 }) {
   useEffect(() => {
     const input = inputRef.current
@@ -278,25 +316,33 @@ export function Composer({
   }
   return (
     <form
-      className="composer"
+      className={'composer ' + (model ? 'with-model' : '')}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
-      {__TUTOR_ENABLED__ && (
-        <div className="ai-row">
-          <button type="button" className="topic-chip" aria-pressed={model} onClick={toggleModel}>
-            <Sparkles size={14} />
-            AI tutor {model ? 'on' : 'off'}
-          </button>
-          {model && (
-            <small>
-              Sends your prompt and current exercise to the configured model. Check its answers.
-            </small>
-          )}
-        </div>
-      )}
+      <div className={'tutor-toggle ' + (model ? 'enabled' : '')}>
+        <button type="button" className="topic-chip" aria-pressed={model} onClick={toggleModel}>
+          <Sparkles size={14} />
+          AI tutor{model ? ' on' : ''}
+        </button>
+        {model && (
+          <>
+            <select
+              aria-label="Tutor language"
+              disabled={busy}
+              value={language}
+              onChange={(e) => languageChange(e.target.value)}
+            >
+              {['English', 'Tamil', 'Tanglish'].map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </select>
+            <small>Shares your prompt, exercise and recent chat with AI. Check its answers.</small>
+          </>
+        )}
+      </div>
       {config.topics.length > 0 && (
         <button
           className="topic-chip"
@@ -315,7 +361,7 @@ export function Composer({
         value={text}
         disabled={busy}
         maxLength={600}
-        aria-label="Ask for JEE questions"
+        aria-label={config.exam === 'NEET UG' ? 'Ask for NEET questions' : 'Ask for JEE questions'}
         placeholder={
           busy
             ? 'Waiting for your model…'
@@ -323,7 +369,9 @@ export function Composer({
               ? 'Ask the AI tutor for a set or explanation…'
               : active
                 ? 'Ask for a hint, solution or more…'
-                : 'Try “Generate 5 MCQs on rotational motion”'
+                : config.exam === 'NEET UG'
+                  ? 'Try “5 MCQs on photosynthesis”'
+                  : 'Try “5 MCQs on rotational motion”'
         }
         rows={1}
         onChange={(e) => setText(e.target.value)}
@@ -340,7 +388,7 @@ export function Composer({
             label="Subject"
             icon={Layers3}
             value={config.subject}
-            options={['All subjects', ...subjects]}
+            options={['All subjects', ...subjectsFor(config.exam)]}
             onSelect={(subject) => change({ subject, topics: [] })}
           />
           <MenuSelect
@@ -350,13 +398,20 @@ export function Composer({
             options={levels}
             onSelect={(difficulty) => change({ difficulty })}
           />
-          <MenuSelect
-            label="Question type"
-            icon={ListChecks}
-            value={config.type}
-            options={['MCQ', 'Numerical', 'Mixed']}
-            onSelect={(type) => change({ type })}
-          />
+          {config.exam === 'NEET UG' ? (
+            <span className="fixed-format" title="NEET practice uses single-answer MCQs">
+              <ListChecks size={16} />
+              MCQ
+            </span>
+          ) : (
+            <MenuSelect
+              label="Question type"
+              icon={ListChecks}
+              value={config.type}
+              options={['MCQ', 'Numerical', 'Mixed']}
+              onSelect={(type) => change({ type })}
+            />
+          )}
           <MenuSelect
             label="Questions per set"
             icon={Copy}
@@ -367,23 +422,33 @@ export function Composer({
             onSelect={(count) => change({ count })}
           />
         </div>
-        <button
-          type="submit"
-          className="send"
-          aria-label="Generate questions"
-          title="Generate questions"
-          disabled={busy}
-        >
-          <ArrowUp size={23} strokeWidth={2.4} />
-        </button>
+        {busy ? (
+          <button type="button" className="send" aria-label="Stop AI response" onClick={stop}>
+            <Square size={15} fill="currentColor" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="send"
+            aria-label="Generate questions"
+            title="Generate questions"
+            disabled={busy}
+          >
+            <ArrowUp size={23} strokeWidth={2.4} />
+          </button>
+        )}
       </div>
     </form>
   )
 }
 
-const art = { Physics, Chemistry, Mathematics }
-const starters = ['Rotational Motion', 'Chemical Bonding', 'Definite Integrals']
-export function Welcome({ children, practice }) {
+const art = { Physics, Chemistry, Mathematics, Biology }
+export function Welcome({ children, practice, exam }) {
+  const starters = [
+    'Rotational Motion',
+    'Chemical Bonding',
+    exam === 'NEET UG' ? 'Photosynthesis' : 'Definite Integrals',
+  ]
   const [picks, setPicks] = useState(() => starters.map((name) => topics.find((t) => t.name === name)))
   const shuffle = () =>
     setPicks(
@@ -399,7 +464,7 @@ export function Welcome({ children, practice }) {
         <h1>
           What do you want to <span>practice?</span>
         </h1>
-        <p className="tagline">Generate JEE questions with hints and step-by-step solutions.</p>
+        <p className="tagline">Generate {exam} questions with hints and step-by-step solutions.</p>
         {children}
         <section className="quick" aria-labelledby="quick-title">
           <div className="section-title">

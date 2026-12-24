@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { topics, defaults, subjects, interpret, createSet, levels } from '../src/engine/index.js'
+import {
+  topics,
+  topicsFor,
+  defaults,
+  subjectsFor,
+  interpret,
+  createSet,
+  levels,
+} from '../src/engine/index.js'
 import { parseNumber, isCorrect, fmt } from '../src/engine/core.js'
 import {
   initial,
@@ -14,7 +22,7 @@ import {
 } from '../src/session.js'
 
 test('all topic labels and modes produce valid distinct sets with checkable answers', () => {
-  for (const t of topics) {
+  for (const t of topicsFor('JEE Main')) {
     assert.deepEqual(interpret(t.name).config?.topics, [t.name], t.name)
     for (const exam of ['JEE Main', 'JEE Advanced'])
       for (const difficulty of levels) {
@@ -137,7 +145,7 @@ test('daily challenge is stable, balanced and varies by date', () => {
   )
   assert.deepEqual(
     set.map((q) => q.subject),
-    subjects,
+    subjectsFor('JEE Main'),
   )
   assert.throws(() => createSet({ ...config, count: 0 }), RangeError)
 })

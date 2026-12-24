@@ -230,7 +230,7 @@ export const chemistry = [
 
   topic(
     'Electrochemistry',
-    'electrolysis|faraday|electrode|electrochemical cells|electrolytic cells',
+    'electrolysis|faraday|electrode|electrochemical cell|electrochemical cells|electrolytic cell|electrolytic cells|galvanic cell|galvanic cells|fuel cell|fuel cells',
     ({ int }, d) => {
       const i = int(2, 20),
         t = int(1, 12) * 965,

@@ -2,9 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 // The default build is static. Embed its resources so the demo can also open via file://.
-const read = (path) => readFileSync(join('dist', path), 'utf8')
+const read = (path) => readFileSync(join('dist-offline', path), 'utf8')
 const embed = (path, mime) =>
-  'data:' + mime + ';base64,' + readFileSync(join('dist', path)).toString('base64')
+  'data:' + mime + ';base64,' + readFileSync(join('dist-offline', path)).toString('base64')
 const html = read('index.html')
   .replace(
     /<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/,

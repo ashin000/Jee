@@ -1,4 +1,4 @@
-import { createSet, uid, titleOf, promptFor, defaults, subjects } from './engine/index.js'
+import { createSet, uid, titleOf, promptFor, defaults, subjectsFor } from './engine/index.js'
 import { isCorrect } from './engine/core.js'
 
 export const storageKey = 'jeegen:v1'
@@ -7,19 +7,31 @@ export const initial = {
   bookmarks: [],
   attempts: [],
   active: null,
-  settings: { name: 'Student', goal: 10, dark: false },
+  settings: { name: 'Student', goal: 10, language: 'English', dark: false },
   filters: defaults,
 }
-export function loadSession() {
+export function loadSession(key = storageKey) {
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey))
+    const data = JSON.parse(localStorage.getItem(key))
     if (
       data &&
       ['chats', 'bookmarks', 'attempts'].every((k) => Array.isArray(data[k])) &&
       data.filters &&
       data.settings
-    )
-      return data
+    ) {
+      if (data.attempts.some((a) => !a.exam)) {
+        const exams = new Map()
+        for (const chat of data.chats)
+          for (const turn of chat.turns) {
+            for (const q of turn.questions || []) exams.set(q.id, turn.config.exam)
+          }
+        data.attempts = data.attempts.map((a) => ({
+          ...a,
+          exam: a.exam || exams.get(a.id) || 'JEE Main',
+        }))
+      }
+      return { ...data, settings: { ...initial.settings, ...data.settings } }
+    }
   } catch {
     /* Storage can be unavailable in private browsing. */
   }
@@ -33,8 +45,11 @@ export function dayKey(date = new Date()) {
   ].join('-')
 }
 
-export function getSummary(attempts) {
-  const solved = attempts.filter((a) => a.result !== 'revealed')
+export function solvedFor(attempts, exam) {
+  return attempts.filter((a) => a.result !== 'revealed' && (a.exam || 'JEE Main') === exam)
+}
+export function getSummary(attempts, exam = 'JEE Main') {
+  const solved = solvedFor(attempts, exam)
   const correct = solved.filter((a) => a.result === 'correct').length
   const dates = new Set(solved.map((a) => a.day))
   const cursor = new Date()
@@ -50,7 +65,7 @@ export function getSummary(attempts) {
     streak,
     today: solved.filter((a) => a.day === dayKey()).length,
     accuracy: solved.length ? Math.round((100 * correct) / solved.length) : 0,
-    subjects: subjects.map((name) => {
+    subjects: subjectsFor(exam).map((name) => {
       const subset = solved.filter((a) => a.subject === name)
       return {
         name,
@@ -72,6 +87,7 @@ export function addTurn(data, turn, fresh = false) {
     title: previous?.title || turn.title || turn.prompt.slice(0, 65),
     turns: [...(previous?.turns || []), turn],
     updated: Date.now(),
+    exam: turn.config?.exam || data.filters.exam,
     daily: previous?.daily || turn.daily,
   }
   return { ...data, active: id, chats: [chat, ...data.chats.filter((c) => c.id !== id)] }
@@ -82,7 +98,11 @@ export function startSet(data, config, raw = '', options = {}) {
   const avoid = previous?.questions.map((q) => q.text)
   const questions =
     options.questions ||
-    createSet(config, options.daily ? 'daily-' + options.daily : id, options.daily ? [] : avoid)
+    createSet(
+      config,
+      options.daily ? 'daily-' + config.exam + '-' + options.daily : id,
+      options.daily ? [] : avoid,
+    )
   return addTurn(
     { ...data, filters: config },
     {
@@ -106,6 +126,7 @@ export function changeTurn(data, id, patch) {
         ? c
         : {
             ...c,
+            updated: Date.now(),
             turns: c.turns.map((t) => (t.id !== id ? t : { ...t, ...patch })),
           },
     ),
@@ -124,7 +145,15 @@ export function submit(data, turn, value, reveal = false) {
     ...next,
     attempts: [
       ...data.attempts,
-      { id: q.id, day: dayKey(), subject: q.subject, topic: q.topic, result },
+      {
+        id: q.id,
+        exam: turn.config.exam,
+        time: Date.now(),
+        day: dayKey(),
+        subject: q.subject,
+        topic: q.topic,
+        result,
+      },
     ],
   }
 }
@@ -137,7 +166,7 @@ export function toggleSaved(data, q, config) {
   return { ...data, bookmarks }
 }
 export function redo(data, set, questions, title) {
-  const config = { ...set.config, count: questions.length }
+  const config = { ...set.config, count: Math.min(10, questions.length) }
   const copies = questions.map((q) => ({ ...q, result: undefined, response: undefined, id: uid() }))
   return startSet(data, config, title, { questions: copies, title, fresh: true, model: set.model })
 }

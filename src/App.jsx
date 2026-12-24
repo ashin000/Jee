@@ -7,7 +7,6 @@ import { Question, Sheet, letters } from './components/Practice.jsx'
 import Dialogs from './components/Dialogs.jsx'
 import { defaults, interpret, uid, topics } from './engine/index.js'
 import {
-  loadSession,
   addTurn,
   changeTurn,
   dayKey,
@@ -15,22 +14,28 @@ import {
   latestSet,
   redo,
   startSet,
-  storageKey,
   submit,
   toggleSaved,
 } from './session.js'
 
+import { useStudyData } from './account.jsx'
+import { makeMock, finishMock } from './study.js'
+import { MockTest } from './components/Study.jsx'
+
 const messages = {
+  incompatible:
+    'Biology is available in NEET UG, and Mathematics in JEE. Choose one exam for this set.',
+  mcqOnly: 'NEET UG uses single-answer MCQs. Try “5 Physics MCQs” for numerical practice with choices.',
   unknown:
     'I couldn’t match that request to a practice topic. Pick a chapter below, or try “5 hard MCQs on probability”.',
-  help: 'I can generate JEE practice sets, check answers and walk you through solutions. Try a topic below or choose one from the library.',
+  help: 'I can generate JEE and NEET practice sets, check answers and walk you through solutions. Try a topic below or choose one from the library.',
   count: 'Choose between 1 and 10 questions per set. You can ask for more in the same chat.',
   original:
     'I generate original practice problems. I don’t have an archive of official past papers. Choose a topic to practice a similar skill.',
 }
 
-export default function App() {
-  const [data, setData] = useState(loadSession)
+export default function App({ account, uid: accountId }) {
+  const { data, setData, status, storageError } = useStudyData(account, accountId)
   const [text, setText] = useState('')
   const [model, setModel] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -45,7 +50,7 @@ export default function App() {
   const [drawer, setDrawer] = useState(false)
   const [toast, setToast] = useState('')
   const [sheet, setSheet] = useState(null)
-  const [storageError, setStorageError] = useState(false)
+
   const [day, setDay] = useState(() => dayKey())
   const [expanded, setExpanded] = useState(null)
   const timer = useRef()
@@ -54,7 +59,7 @@ export default function App() {
   const active = data.chats.find((c) => c.id === data.active)
   const last = latestSet(active)
   const config = data.filters
-  const stats = useMemo(() => getSummary(data.attempts), [data.attempts, day])
+  const stats = useMemo(() => getSummary(data.attempts, config.exam), [data.attempts, config.exam, day])
   const notify = (message) => {
     clearTimeout(timer.current)
     setToast(message)
@@ -68,7 +73,19 @@ export default function App() {
     setModal(null)
     setDrawer(false)
   }
-  const change = (patch) => setData((prev) => ({ ...prev, filters: { ...prev.filters, ...patch } }))
+  function change(patch) {
+    if (patch.exam) {
+      if (patch.exam === config.exam) return
+      cancelRequest()
+      setExpanded(null)
+      setText('')
+      setData((prev) => ({
+        ...prev,
+        active: null,
+        filters: { ...defaults, exam: patch.exam, difficulty: config.difficulty, count: config.count },
+      }))
+    } else setData((prev) => ({ ...prev, filters: { ...prev.filters, ...patch } }))
+  }
   function updateProfile(patch) {
     setData((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }))
     close()
@@ -80,7 +97,8 @@ export default function App() {
     setData({
       ...data,
       active: id,
-      filters: latestSet(found)?.config || { ...defaults, exam: config.exam },
+      filters: found?.turns.at(-1)?.config ||
+        latestSet(found)?.config || { ...defaults, exam: found?.exam || config.exam },
     })
     setText('')
     setExpanded(null)
@@ -105,17 +123,9 @@ export default function App() {
     notify('Chat deleted')
   }
   useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(data))
-      setStorageError(false)
-    } catch {
-      setStorageError(true)
-    }
-    document.documentElement.dataset.theme = data.settings.dark ? 'dark' : 'light'
-  }, [data])
-  useEffect(() => {
     const tick = setInterval(() => setDay(dayKey()), 30000)
     return () => {
+      request.current?.abort()
       clearInterval(tick)
       clearTimeout(timer.current)
     }
@@ -123,7 +133,7 @@ export default function App() {
   useEffect(() => {
     function shortcuts(e) {
       if (e.key === 'Escape' && drawer) setDrawer(false)
-      if (modal) return
+      if (modal || data.mock) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         open('search')
@@ -135,7 +145,7 @@ export default function App() {
     }
     window.addEventListener('keydown', shortcuts)
     return () => window.removeEventListener('keydown', shortcuts)
-  }, [modal, drawer])
+  }, [modal, drawer, Boolean(data.mock)])
   useLayoutEffect(() => {
     const box = feed.current
     if (box) {
@@ -183,20 +193,38 @@ export default function App() {
       notify(err.message)
     }
   }
-  function practice(t) {
-    begin({ ...config, subject: t.subject, topics: [t.name] })
+  function practice(t, difficulty) {
+    begin(
+      {
+        ...config,
+        subject: t.subject,
+        topics: [t.name],
+        ...(difficulty ? { difficulty, count: 5 } : {}),
+      },
+      '',
+      { fresh: !!difficulty },
+    )
   }
   function daily() {
-    const existing = data.chats.find((c) => c.daily === day)
+    const existing = data.chats.find((c) => c.daily === day && c.turns[0].config.exam === config.exam)
     if (existing) {
       selectChat(existing.id)
+      setData((prev) => ({ ...prev, filters: existing.turns[0].config }))
+      setExpanded(existing.turns[0].id)
+      requestAnimationFrame(() =>
+        document.getElementById('turn-' + existing.turns[0].id)?.scrollIntoView({ block: 'start' }),
+      )
       return
     }
-    begin({ ...defaults, count: 3, type: 'Mixed' }, 'Start today’s daily challenge.', {
-      daily: day,
-      title: 'Daily challenge',
-      fresh: true,
-    })
+    begin(
+      { ...defaults, exam: config.exam, count: 3, type: config.exam === 'NEET UG' ? 'MCQ' : 'Mixed' },
+      'Start today’s daily challenge.',
+      {
+        daily: day,
+        title: 'Daily challenge',
+        fresh: true,
+      },
+    )
   }
   function retry(turn, questions, title) {
     cancelRequest()
@@ -210,50 +238,94 @@ export default function App() {
     window.print()
     setSheet(null)
   }
-  async function askTutor(prompt, preferences) {
-    if (busy) return
+  function canAsk() {
+    if (!__TUTOR_ENABLED__) {
+      open('tutor')
+      return false
+    }
+    if (__HOSTED_TUTOR__ && !accountId) {
+      open('account')
+      return false
+    }
+    return true
+  }
+  async function askTutor(prompt, preferences, fresh = false) {
+    if (busy || !canAsk()) return
     close()
     const controller = new AbortController()
     request.current = controller
-    const q = last?.questions[last.index]
-    const context = q
-      ? JSON.stringify({
-          exercise: q.text,
-          choices: q.options,
-          answer: q.answer,
-          steps: q.steps,
-          previousReply: active.turns.at(-1)?.message?.slice(0, 800),
-        }).slice(0, 4800)
-      : active?.turns.at(-1)?.message?.slice(0, 1200)
     const prefs = preferences || interpret(prompt, config, false).config || config
+    const q = last?.questions[last.index]
+    const context =
+      fresh || prefs.exam !== config.exam
+        ? ''
+        : JSON.stringify({
+            recent: active?.turns
+              .slice(-4)
+              .map((t) => ({
+                request: t.prompt.slice(0, 200),
+                reply: t.message?.slice(0, 350) || t.title,
+              })),
+            exercise: q && {
+              text: q.text,
+              choices: q.options,
+              answer: q.answer,
+              steps: q.steps,
+              studentChoice: q.response,
+            },
+          }).slice(0, 4800)
     setBusy(true)
+    let statusCode
+    const timeout = setTimeout(() => controller.abort('timeout'), 50000)
     try {
+      const headers = { 'Content-Type': 'application/json' }
+      if (__HOSTED_TUTOR__) headers.Authorization = 'Bearer ' + (await account.user.token())
       const r = await fetch('/api/jee-tutor', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, prefs, context }),
+        headers,
+        body: JSON.stringify({
+          prompt,
+          prefs: { ...prefs, topics: undefined, language: data.settings.language },
+          context,
+        }),
         signal: controller.signal,
       })
+      statusCode = r.status
       if (!r.ok) throw new Error()
       const reply = await r.json()
+      if (!reply.questions?.length && !reply.message) throw new Error()
       if (controller.signal.aborted) return
-      const modelTurn = { id: uid(), prompt, model: true }
+      const modelTurn = { id: uid(), prompt, model: true, config: prefs }
       const turn = reply.questions
-        ? {
-            ...modelTurn,
-            questions: reply.questions,
-            index: 0,
-            config: prefs,
-            title: reply.questions[0].topic,
-          }
+        ? { ...modelTurn, questions: reply.questions, index: 0, title: reply.questions[0].topic }
         : { ...modelTurn, message: reply.message }
-      setData((prev) => addTurn({ ...prev, filters: prefs }, turn))
+      setData((prev) => addTurn({ ...prev, filters: prefs }, turn, fresh))
       setText('')
       setExpanded(null)
     } catch {
-      if (!controller.signal.aborted)
-        notify('No valid model reply. Retry or switch off AI tutor to practice locally.')
+      if (
+        request.current !== controller ||
+        (controller.signal.aborted && controller.signal.reason !== 'timeout')
+      )
+        return
+      const reason =
+        statusCode === 429
+          ? 'AI usage limit reached.'
+          : statusCode === 401
+            ? 'Sign in again to use AI.'
+            : 'AI tutor unavailable.'
+      setModel(false)
+      const local = interpret(prompt, config, Boolean(last))
+      if (!fresh && (local.config || ['solution', 'hint'].includes(local.action))) {
+        if (local.config) begin(local.config, prompt)
+        else send(prompt, true)
+        notify(reason + ' Using offline practice.')
+      } else {
+        if (fresh) open('plan')
+        notify(reason + (fresh ? ' Your local plan is ready.' : ' Try again or use the topic library.'))
+      }
     } finally {
+      clearTimeout(timeout)
       if (request.current === controller) {
         request.current = null
         setBusy(false)
@@ -266,7 +338,7 @@ export default function App() {
       askTutor('Generate a new set on ' + turn.title + '.', turn.config)
     } else begin(turn.config, 'Give me another set like this.')
   }
-  function send(raw) {
+  function send(raw, offline = false) {
     const {
       action,
       config: prefs,
@@ -275,12 +347,24 @@ export default function App() {
       subject,
     } = interpret(raw, config, Boolean(last))
     if (
+      !offline &&
       __TUTOR_ENABLED__ &&
       model &&
-      !['answer', 'next', 'previous', 'go', 'topics', 'count', 'original'].includes(action)
+      ![
+        'answer',
+        'next',
+        'previous',
+        'go',
+        'topics',
+        'count',
+        'original',
+        'incompatible',
+        'mcqOnly',
+      ].includes(action)
     ) {
       askTutor(
         raw.trim() || 'Generate practice questions on ' + (config.topics.join(', ') || config.subject),
+        prefs,
       )
       return
     }
@@ -295,7 +379,17 @@ export default function App() {
       return
     }
     if (messages[action]) {
-      setData(addTurn(data, { id: uid(), prompt: raw, message: messages[action], subject }))
+      setData(
+        addTurn(data, {
+          id: uid(),
+          prompt: raw,
+          message:
+            action === 'unknown' && config.exam === 'NEET UG'
+              ? 'Choose a chapter below, or try “5 hard MCQs on genetics”.'
+              : messages[action],
+          subject,
+        }),
+      )
       return
     }
     if (!last) return
@@ -343,11 +437,39 @@ export default function App() {
       update(last, { index: target, hint: false, solution: false, summary: false })
     }
   }
+  function startMock(size, minutes, difficulty) {
+    cancelRequest()
+    const mock = makeMock(config.exam, size, minutes, difficulty)
+    setData((prev) => ({ ...prev, mock }))
+    setModel(false)
+    setText('')
+    close()
+  }
+  if (data.mock)
+    return (
+      <MockTest
+        mock={data.mock}
+        finish={() => setData(finishMock)}
+        update={(patch) =>
+          setData((prev) =>
+            !prev.mock
+              ? prev
+              : Date.now() >= prev.mock.deadline
+                ? finishMock(prev)
+                : { ...prev, mock: { ...prev.mock, ...patch } },
+          )
+        }
+      />
+    )
   const composer = (
     <Composer
       busy={busy}
       model={model}
+      language={data.settings.language}
+      languageChange={(language) => updateProfile({ language })}
+      stop={cancelRequest}
       toggleModel={() => {
+        if (!model && !canAsk()) return
         cancelRequest()
         setModel(!model)
       }}
@@ -372,6 +494,8 @@ export default function App() {
           selectChat={selectChat}
           removeChat={(chat) => open('delete', { chat })}
           daily={daily}
+          signedIn={!!accountId}
+          status={status}
         />
         <main>
           <Header
@@ -391,7 +515,9 @@ export default function App() {
             </div>
           )}
           {!active ? (
-            <Welcome practice={practice}>{composer}</Welcome>
+            <Welcome key={config.exam} exam={config.exam} practice={practice}>
+              {composer}
+            </Welcome>
           ) : (
             <>
               <div className="feed" ref={feed}>
@@ -440,7 +566,11 @@ export default function App() {
                                   <BookOpen size={15} />
                                   Topic library
                                 </button>
-                                {['Kinematics', 'Chemical Kinetics', 'Probability'].map((name) => (
+                                {[
+                                  'Kinematics',
+                                  'Chemical Kinetics',
+                                  config.exam === 'NEET UG' ? 'Genetics' : 'Probability',
+                                ].map((name) => (
                                   <button
                                     key={name}
                                     onClick={() => practice(topics.find((t) => t.name === name))}
@@ -481,6 +611,15 @@ export default function App() {
             retry={retry}
             open={open}
             ask={send}
+            startMock={startMock}
+            askPlan={(prompt) => {
+              if (canAsk() && !busy) {
+                setModel(true)
+                askTutor(prompt, { ...defaults, exam: config.exam }, true)
+              }
+            }}
+            account={account}
+            status={status}
           />
         )}
       </div>

@@ -12,10 +12,17 @@ import {
   Trash2,
   FolderSearch,
 } from 'lucide-react'
-import { subjects, topics } from '../engine/index.js'
+import { subjectsFor, topicsFor } from '../engine/index.js'
 import { Solution } from './Practice.jsx'
 
+import { MockSetup, Revision } from './Study.jsx'
+import { Account } from '../account.jsx'
+
 const titles = {
+  mock: 'Mock test',
+  plan: 'Revision plan',
+  account: 'Sign in & sync',
+  tutor: 'AI tutor',
   topics: 'Topic library',
   progress: 'My progress',
   search: 'Search chats',
@@ -37,8 +44,15 @@ export default function Dialogs({
   save,
   retry,
   ask,
+  startMock,
+  askPlan,
+  account,
+  status,
   open,
 }) {
+  const { exam } = data.filters
+  const subjects = subjectsFor(exam)
+  const topics = topicsFor(exam)
   const dialog = useRef(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(modal.subject || 'All subjects')
@@ -53,7 +67,7 @@ export default function Dialogs({
   const list = topics.filter(
     (t) =>
       (filter === 'All subjects' || filter === t.subject) &&
-      (match(t.name) || match(t.subject) || t.aliases.some(match)),
+      (match(t.name) || match(t.subject) || (t.strand && match(t.strand)) || t.aliases.some(match)),
   )
   const bookmarks = data.bookmarks.filter(
     (b) => match(b.q.topic) || match(b.q.text) || match(b.q.subject),
@@ -107,11 +121,35 @@ export default function Dialogs({
               ))}
             </div>
             <p className="helptext">
-              Choose a topic to start a {data.filters.count}-question set with your current filters.
+              {exam} · Choose a topic for {data.filters.count} practice questions.
             </p>
           </>
         )}
         <div className="dialog-body">
+          {modal.type === 'plan' && <Revision data={data} drill={practice} askPlan={askPlan} />}
+          {modal.type === 'mock' && <MockSetup config={data.filters} start={startMock} />}
+          {modal.type === 'account' && <Account account={account} status={status} />}
+          {modal.type === 'tutor' && (
+            <div className="guide">
+              <p>
+                {__STANDALONE__
+                  ? 'This offline edition includes practice, hints, mocks and revision. AI conversations need the connected app.'
+                  : 'The AI tutor has not been connected on this device.'}
+              </p>
+              <h3>For the project owner</h3>
+              <p>
+                In the project folder, run <code>npm run setup</code> to enter your Groq key privately.
+                Start <code>npm run dev</code> and reopen the app. Hosted setup is in the project
+                README.
+              </p>
+              <p>
+                Keep API keys out of chat. The tutor can explain answers in English, Tamil or Tanglish.
+              </p>
+              <button className="primary" onClick={() => open('topics')}>
+                Practice offline
+              </button>
+            </div>
+          )}
           {modal.type === 'topics' && (
             <>
               {subjects.map((s) => {
@@ -122,7 +160,8 @@ export default function Dialogs({
                     <h3>{s}</h3>
                     {items.map((t) => (
                       <button key={t.name} className="list-row" onClick={() => practice(t)}>
-                        {t.name}
+                        <span>{t.name}</span>
+                        {t.strand && <small>{t.strand}</small>}
                         <ArrowUpRight size={16} />
                       </button>
                     ))}
@@ -230,7 +269,7 @@ export default function Dialogs({
                   </div>
                 ))}
               </div>
-              <h3>Accuracy by subject</h3>
+              <h3>{exam} accuracy by subject</h3>
               {summary.subjects.map((s) => (
                 <div className={'subject-progress ' + s.name} key={s.name}>
                   <div>
@@ -246,6 +285,9 @@ export default function Dialogs({
                 Only submitted answers count towards your goal and accuracy. Revealing a solution skips
                 that question.
               </p>
+              <button className="text-btn" onClick={() => open('plan')}>
+                Open revision plan <ArrowUpRight size={14} />
+              </button>
             </>
           )}
           {modal.type === 'settings' && (
@@ -272,7 +314,9 @@ export default function Dialogs({
                 />
               </label>
               <p className="helptext">
-                Chats, bookmarks and progress stay in this browser. Clearing site data removes them.
+                {account.sync
+                  ? 'Signed in · ' + status + '. Your settings apply on your other devices too.'
+                  : 'Guest history stays in this browser. Clearing site data removes it.'}
               </p>
               <div className="dialog-actions">
                 <button type="button" className="text-btn" onClick={close}>
@@ -287,7 +331,8 @@ export default function Dialogs({
           {modal.type === 'delete' && (
             <>
               <p>
-                This removes “{modal.chat.title}” from this browser. Your bookmarks and practice
+                This removes “{modal.chat.title}” from{' '}
+                {account.sync ? 'your study account' : 'this browser'}. Your bookmarks and practice
                 statistics will stay.
               </p>
               <div className="dialog-actions">
@@ -309,7 +354,7 @@ export default function Dialogs({
               </p>
               {[
                 '3 hard MCQs on current electricity',
-                '5 numerical questions on mole concept',
+                '5 NEET MCQs on genetics',
                 'JEE Advanced calculus',
               ].map((t) => (
                 <button key={t} className="list-row" onClick={() => ask(t)}>
@@ -324,9 +369,9 @@ export default function Dialogs({
               </p>
               <h3>How it works</h3>
               <p>
-                JEEgen creates original problems from maths and science formulas across {topics.length}{' '}
-                topics. Advanced mode uses more steps. These are practice exercises, not official exam
-                papers. Round numerical results to two decimals.
+                The offline library covers {topics.length} topics in {exam}. Choose NEET UG for Biology
+                or JEE for Mathematics. The exercises are original practice material. Round numerical
+                results to two decimals.
               </p>
               <button className="primary" onClick={() => open('topics')}>
                 <BookOpen size={16} />
